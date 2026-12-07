@@ -1,4 +1,4 @@
-import api from './axios';
+import api, { API_BASE_URL } from './axios';
 
 // ─── Auth API ───────────────────────────────────────────────────
 export const authAPI = {
@@ -51,7 +51,7 @@ export const documentsAPI = {
   rejectDocument:   (id, data) => api.patch(`/documents/${id}/reject`, data),
   getApprovalQueue: (params) => api.get('/documents/pending/queue', { params }),
   downloadFileUrl:  (id, versionId) =>
-    versionId ? `/api/documents/${id}/versions/${versionId}/file` : `/api/documents/${id}/file`,
+    versionId ? `${API_BASE_URL}/documents/${id}/versions/${versionId}/file` : `${API_BASE_URL}/documents/${id}/file`,
   getPreviewBlobUrl: async (id, versionId) => {
     const url = versionId ? `/documents/${id}/versions/${versionId}/preview` : `/documents/${id}/preview`;
     const response = await api.get(url, { responseType: 'blob' });
