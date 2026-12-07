@@ -191,13 +191,21 @@ app.use('/api/audit-logs', auditRoutes);
 app.use('/api/system', systemRoutes);
 
 // ────────────────────────────────────────────────
-// Serve Built Frontend in Production
+// Serve Built Frontend in Production (if co-located) or API root info
 // ────────────────────────────────────────────────
 const frontendDistPath = path.join(__dirname, 'frontend', 'dist');
 if (isProd && fs.existsSync(path.join(frontendDistPath, 'index.html'))) {
   app.use(express.static(frontendDistPath));
   app.get(/^(?!\/api).*/, (req, res) => {
     res.sendFile(path.join(frontendDistPath, 'index.html'));
+  });
+} else {
+  app.get('/', (req, res) => {
+    res.json({
+      success: true,
+      message: 'DMS Backend API is running.',
+      health: '/api/health',
+    });
   });
 }
 

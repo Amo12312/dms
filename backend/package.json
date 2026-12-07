@@ -5,7 +5,6 @@
     "main": "server.js",
     "scripts": {
         "test": "node tests/e2eSecurityTest.js",
-        "build": "cd frontend && npm install --include=dev && npm run build",
         "seed": "node src/utils/seedSuperAdmin.js",
         "seed:demo": "node src/utils/seedDemoData.js",
         "dev": "nodemon server.js",
