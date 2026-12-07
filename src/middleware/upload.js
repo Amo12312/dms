@@ -2,10 +2,14 @@
 
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const multer = require('multer');
 const { v4: uuidv4 } = require('uuid');
 
-const uploadDir = path.join(__dirname, '..', '..', 'uploads', 'documents');
+// On Vercel serverless, only os.tmpdir() (/tmp) is writable
+const uploadDir = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'dms-uploads', 'documents')
+  : path.join(__dirname, '..', '..', 'uploads', 'documents');
 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });

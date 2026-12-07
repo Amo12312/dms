@@ -30,12 +30,19 @@ const authenticate = async (req, res, next) => {
 
     const mongoose = require('mongoose');
     if (mongoose.connection.readyState !== 1) {
+      if (process.env.NODE_ENV === 'production') {
+        return res.status(503).json({
+          success: false,
+          message: 'Database connection unavailable. Please try again later.',
+        });
+      }
+
       const mockRoles = {
         '660000000000000000000001': { role: 'superadmin', fullName: 'Super Administrator', email: 'superadmin@dms.com' },
         '660000000000000000000002': { role: 'admin', fullName: 'Alex Reynolds (Admin)', email: 'admin@dms.com' },
         '660000000000000000000003': { role: 'user', fullName: 'Sarah Jenkins (User)', email: 'user@dms.com' },
       };
-      const found = mockRoles[decoded.id] || { role: decoded.role || 'superadmin', fullName: 'Super Administrator', email: 'superadmin@dms.com' };
+      const found = mockRoles[decoded.id] || { role: decoded.role || 'user', fullName: 'Local Dev User', email: 'user@dms.com' };
       req.user = {
         _id: decoded.id,
         role: found.role,

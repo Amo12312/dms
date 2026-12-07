@@ -30,7 +30,7 @@ const seedDemoData = async () => {
       superAdmin = await User.create({
         fullName: process.env.SUPER_ADMIN_FULLNAME || 'Super Administrator',
         email: (process.env.SUPER_ADMIN_EMAIL || 'superadmin@dms.com').toLowerCase(),
-        password: await bcrypt.hash(process.env.SUPER_ADMIN_PASSWORD || 'SuperAdmin@123', salt),
+        passwordHash: await bcrypt.hash(process.env.SUPER_ADMIN_PASSWORD || 'SuperAdmin@123', salt),
         role: 'superadmin',
         status: 'active',
       });
@@ -45,7 +45,7 @@ const seedDemoData = async () => {
       demoAdmin = await User.create({
         fullName: 'Alex Reynolds (Admin)',
         email: 'admin@dms.com',
-        password: demoPassword,
+        passwordHash: demoPassword,
         role: 'admin',
         phone: '+1 555-0199',
         status: 'active',
@@ -61,7 +61,7 @@ const seedDemoData = async () => {
       demoUser = await User.create({
         fullName: 'Sarah Jenkins (User)',
         email: 'user@dms.com',
-        password: demoPassword,
+        passwordHash: demoPassword,
         role: 'user',
         adminId: demoAdmin._id,
         phone: '+1 555-0144',
@@ -84,6 +84,7 @@ const seedDemoData = async () => {
         maxFileSizeMB: 15,
         isActive: true,
         schemaVersion: 1,
+        createdBy: superAdmin._id,
         fields: [
           { fieldKey: 'invoiceNumber', label: 'Invoice / Bill Number', fieldType: 'text', isRequired: true, order: 1 },
           { fieldKey: 'vendorName', label: 'Vendor / Company Name', fieldType: 'text', isRequired: true, order: 2 },
@@ -107,6 +108,7 @@ const seedDemoData = async () => {
         adminId: demoAdmin._id,
         status: 'approved',
         versionCount: 1,
+        categorySchemaVersion: 1,
         formData: {
           invoiceNumber: 'INV-8849-AWS',
           vendorName: 'Amazon Web Services',
@@ -143,6 +145,7 @@ const seedDemoData = async () => {
         adminId: demoAdmin._id,
         status: 'pending_approval',
         versionCount: 1,
+        categorySchemaVersion: 1,
         formData: {
           invoiceNumber: 'DELL-2041-HW',
           vendorName: 'Dell Enterprise Supplies',

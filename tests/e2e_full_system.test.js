@@ -118,6 +118,7 @@ async function runAllTests() {
   let adminToken = '';
   let userToken = '';
   let newlyUploadedDocId = '';
+  let secondUploadedDocId = '';
 
   // ─────────────────────────────────────────────────────────────
   // SUITE 1: System Health & Preflight
@@ -154,7 +155,7 @@ async function runAllTests() {
     // 2.2 Admin Login
     const adminRes = await request('/api/auth/login', { method: 'POST' }, {
       email: 'admin@dms.com',
-      password: 'Admin@12345',
+      password: 'Demo@123',
     });
     if (adminRes.statusCode === 200 && adminRes.data?.token) {
       adminToken = adminRes.data.token;
@@ -166,7 +167,7 @@ async function runAllTests() {
     // 2.3 Regular User Login
     const userRes = await request('/api/auth/login', { method: 'POST' }, {
       email: 'user@dms.com',
-      password: 'User@12345',
+      password: 'Demo@123',
     });
     if (userRes.statusCode === 200 && userRes.data?.token) {
       userToken = userRes.data.token;
@@ -200,7 +201,7 @@ async function runAllTests() {
       {
         fullName: 'Rameshwar Patil',
         phone: '+91 98223 99881',
-        email: 'rameshwar.patil@testcorp.in',
+        email: `rameshwar.patil.${Date.now()}@testcorp.in`,
         aadhaarNumber: '8823 1109 4432',
         panNumber: 'ABCDE5678K',
         notes: 'Automated test verification KYC submission',
@@ -237,6 +238,7 @@ async function runAllTests() {
       const trackingId = uploadRes.data.trackingId;
       const count = uploadRes.data.submittedCount;
       newlyUploadedDocId = uploadRes.data.documents?.[0]?.id || '';
+      secondUploadedDocId = uploadRes.data.documents?.[1]?.id || '';
       logPass('Public KYC Multi-Document Submission', `Tracking ID: #${trackingId}, Files: ${count}`);
     } else {
       logFail('Public KYC Multi-Document Submission', JSON.stringify(uploadRes.data));
@@ -258,13 +260,13 @@ async function runAllTests() {
       const count = docsRes.data.documents.length;
       logPass('Admin Document List Retrieval', `Total documents visible: ${count}`);
       
-      const hasCatalogue = docsRes.data.documents.some((d) =>
-        d.title.toLowerCase().includes('catalogue') || d.title.toLowerCase().includes('ashtekar')
+      const hasUploaded = docsRes.data.documents.some((d) =>
+        String(d._id) === String(newlyUploadedDocId) || d.title.toLowerCase().includes('invoice')
       );
-      if (hasCatalogue) {
-        logPass('Client Catalogue Document Visible in List', 'Corporate Gifting Catalogue 2026 - MB Ashtekar');
+      if (hasUploaded) {
+        logPass('Uploaded/Seeded Document Visible in List', `Matched document ID: ${newlyUploadedDocId || 'seeded'}`);
       } else {
-        logFail('Client Catalogue Document Visible in List', 'Not found in document list');
+        logFail('Uploaded/Seeded Document Visible in List', 'Not found in document list');
       }
     } else {
       logFail('Admin Document List Retrieval', JSON.stringify(docsRes.data));
@@ -298,7 +300,7 @@ async function runAllTests() {
   // ─────────────────────────────────────────────────────────────
   console.log(`\n${YELLOW}${BOLD}5. LIVE IN-BROWSER PREVIEW & DOWNLOAD STREAMING${RESET}`);
   try {
-    const targetDocId = '6aec7b68bb8b329caebdc0c1'; // MB Ashtekar Catalogue
+    const targetDocId = newlyUploadedDocId;
 
     // 5.1 Document Details
     const detailRes = await request(`/api/documents/${targetDocId}`, {
@@ -322,10 +324,10 @@ async function runAllTests() {
       previewRes.statusCode === 200 &&
       contentType.includes('application/pdf') &&
       contentDisposition.includes('inline') &&
-      bytesStreamed > 1000000 // > 1 MB
+      bytesStreamed > 0
     ) {
-      const mbSize = (bytesStreamed / (1024 * 1024)).toFixed(2);
-      logPass('Live In-Browser PDF Preview Stream', `Content-Type: ${contentType}, Streamed: ${mbSize} MB, Disposition: inline`);
+      const kbSize = (bytesStreamed / 1024).toFixed(2);
+      logPass('Live In-Browser PDF Preview Stream', `Content-Type: ${contentType}, Streamed: ${kbSize} KB, Disposition: inline`);
     } else {
       logFail('Live In-Browser PDF Preview Stream', `Status: ${previewRes.statusCode}, Type: ${contentType}, Size: ${bytesStreamed}`);
     }
@@ -349,7 +351,7 @@ async function runAllTests() {
   // ─────────────────────────────────────────────────────────────
   console.log(`\n${YELLOW}${BOLD}6. ADMIN APPROVAL & REJECTION ACTIONS${RESET}`);
   try {
-    const docToApprove = '6aec7b68bb8b329caebdc0c3'; // Aadhaar Card
+    const docToApprove = newlyUploadedDocId;
 
     // 6.1 Approve Document
     const approveRes = await request(
@@ -368,7 +370,7 @@ async function runAllTests() {
     }
 
     // 6.2 Reject Document
-    const docToReject = '6aec7b69bb8b329caebdc0c5'; // PAN Card
+    const docToReject = secondUploadedDocId;
     const rejectRes = await request(
       `/api/documents/${docToReject}/reject`,
       {
@@ -396,14 +398,16 @@ async function runAllTests() {
     const notifRes = await request('/api/notifications?limit=10', {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
+    let firstNotifId = '';
     if (notifRes.statusCode === 200 && Array.isArray(notifRes.data?.notifications)) {
+      firstNotifId = notifRes.data.notifications[0]?._id || '';
       logPass('Fetch Notifications List', `Count: ${notifRes.data.notifications.length}, Unread: ${notifRes.data.unreadCount}`);
     } else {
       logFail('Fetch Notifications List', JSON.stringify(notifRes.data));
     }
 
     // 7.2 Mark Single Read
-    const singleReadRes = await request('/api/notifications/notif_001/read', {
+    const singleReadRes = await request(`/api/notifications/${firstNotifId}/read`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${adminToken}` },
     });

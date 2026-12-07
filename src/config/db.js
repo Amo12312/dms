@@ -2,36 +2,51 @@
 
 const mongoose = require('mongoose');
 
+let cachedConnectionPromise = null;
+
 const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(process.env.MONGO_URI, {
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+
+  if (cachedConnectionPromise) {
+    return cachedConnectionPromise;
+  }
+
+  if (!process.env.MONGO_URI) {
+    console.error('❌ MONGO_URI is not defined in environment variables.');
+    if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
+      process.exit(1);
+    }
+    return null;
+  }
+
+  cachedConnectionPromise = mongoose
+    .connect(process.env.MONGO_URI, {
       serverSelectionTimeoutMS: 10000,
       socketTimeoutMS: 45000,
+    })
+    .then((conn) => {
+      console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
+      return conn;
+    })
+    .catch((error) => {
+      cachedConnectionPromise = null;
+      console.error('❌ MongoDB connection failed:', error.message);
+      if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
+        process.exit(1);
+      }
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn('⚠️  Server is continuing in development mode without active MongoDB connection.');
+        console.log('🔄 Will automatically retry connecting to MongoDB in 10 seconds...');
+        setTimeout(() => {
+          connectDB();
+        }, 10000);
+      }
+      throw error;
     });
 
-    console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
-
-    mongoose.connection.on('disconnected', () => {
-      console.warn('⚠️  MongoDB disconnected. Attempting to reconnect...');
-    });
-
-    mongoose.connection.on('error', (err) => {
-      console.error('❌ MongoDB connection error:', err);
-    });
-
-  } catch (error) {
-    console.error('❌ MongoDB connection failed:', error.message);
-    if (process.env.NODE_ENV === 'production') {
-      process.exit(1);
-    } else {
-      console.warn('⚠️  Server is continuing in development mode without active MongoDB connection.');
-      console.warn('⚠️  Please configure a valid MONGO_URI or whitelist your IP in Atlas.');
-      console.log('🔄 Will automatically retry connecting to MongoDB in 10 seconds...');
-      setTimeout(() => {
-        connectDB();
-      }, 10000);
-    }
-  }
+  return cachedConnectionPromise;
 };
 
 module.exports = connectDB;

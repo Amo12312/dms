@@ -37,28 +37,30 @@ const uploadFileToCloud = async (file) => {
 
   configureCloudinary();
 
-  const result = await cloudinary.uploader.upload(file.path, {
-    folder: process.env.CLOUDINARY_FOLDER || 'dms_documents',
-    resource_type: 'auto',
-    use_filename: true,
-    unique_filename: true,
-  });
+  try {
+    const result = await cloudinary.uploader.upload(file.path, {
+      folder: process.env.CLOUDINARY_FOLDER || 'dms_documents',
+      resource_type: 'auto',
+      use_filename: true,
+      unique_filename: true,
+    });
 
-  // Remove temporary local file after successful cloud upload
-  if (fs.existsSync(file.path)) {
-    try {
-      fs.unlinkSync(file.path);
-    } catch (err) {
-      console.warn('Could not delete temp local file:', err.message);
+    return {
+      storageProvider: 'cloudinary',
+      cloudUrl: result.secure_url,
+      storageKey: result.public_id,
+      resourceType: result.resource_type,
+    };
+  } finally {
+    // Always remove temporary local file after cloud upload attempt
+    if (fs.existsSync(file.path)) {
+      try {
+        fs.unlinkSync(file.path);
+      } catch (err) {
+        console.warn('Could not delete temp local file:', err.message);
+      }
     }
   }
-
-  return {
-    storageProvider: 'cloudinary',
-    cloudUrl: result.secure_url,
-    storageKey: result.public_id,
-    resourceType: result.resource_type,
-  };
 };
 
 /**
@@ -77,33 +79,55 @@ const deleteCloudFile = async (publicId, resourceType = 'raw') => {
 /**
  * Stream a remote cloud file through Express response (for inline preview or attachment download).
  */
-const streamRemoteFile = (fileUrl, res, { mimeType, fileName, disposition = 'inline' } = {}) => {
-  const client = fileUrl.startsWith('https://') ? https : http;
-  client
-    .get(fileUrl, (upstreamRes) => {
-      if (upstreamRes.statusCode >= 300 && upstreamRes.statusCode < 400 && upstreamRes.headers.location) {
-        return streamRemoteFile(upstreamRes.headers.location, res, { mimeType, fileName, disposition });
-      }
-      if (upstreamRes.statusCode >= 400) {
-        return res.status(upstreamRes.statusCode).json({
-          success: false,
-          message: 'Failed to retrieve file from cloud storage.',
-        });
-      }
+const streamRemoteFile = (fileUrl, res, { mimeType, fileName, disposition = 'inline', redirectsRemaining = 5 } = {}) => {
+  if (!fileUrl || (!fileUrl.startsWith('https://') && !fileUrl.startsWith('http://'))) {
+    return res.status(400).json({ success: false, message: 'Invalid cloud storage URL.' });
+  }
 
-      const contentType = mimeType || upstreamRes.headers['content-type'] || 'application/octet-stream';
-      res.setHeader('Content-Type', contentType);
-      if (fileName) {
-        res.setHeader('Content-Disposition', `${disposition}; filename="${encodeURIComponent(fileName)}"`);
+  const client = fileUrl.startsWith('https://') ? https : http;
+  const req = client.get(fileUrl, { timeout: 30000 }, (upstreamRes) => {
+    if (upstreamRes.statusCode >= 300 && upstreamRes.statusCode < 400 && upstreamRes.headers.location) {
+      upstreamRes.resume();
+      if (redirectsRemaining <= 0) {
+        return res.status(502).json({ success: false, message: 'Too many redirects from cloud storage.' });
       }
-      upstreamRes.pipe(res);
-    })
-    .on('error', (err) => {
-      console.error('Cloud stream error:', err.message);
-      if (!res.headersSent) {
-        res.status(502).json({ success: false, message: 'Cloud storage stream error.' });
-      }
-    });
+      return streamRemoteFile(upstreamRes.headers.location, res, {
+        mimeType,
+        fileName,
+        disposition,
+        redirectsRemaining: redirectsRemaining - 1,
+      });
+    }
+    if (upstreamRes.statusCode >= 400) {
+      upstreamRes.resume();
+      return res.status(upstreamRes.statusCode).json({
+        success: false,
+        message: 'Failed to retrieve file from cloud storage.',
+      });
+    }
+
+    const contentType = mimeType || upstreamRes.headers['content-type'] || 'application/octet-stream';
+    res.setHeader('Content-Type', contentType);
+    if (fileName) {
+      const asciiName = fileName.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '\\"');
+      res.setHeader(
+        'Content-Disposition',
+        `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
+      );
+    }
+    upstreamRes.pipe(res);
+  });
+
+  req.on('timeout', () => {
+    req.destroy(new Error('Cloud storage request timed out'));
+  });
+
+  req.on('error', (err) => {
+    console.error('Cloud stream error:', err.message);
+    if (!res.headersSent) {
+      res.status(502).json({ success: false, message: 'Cloud storage stream error.' });
+    }
+  });
 };
 
 module.exports = {

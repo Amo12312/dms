@@ -1017,7 +1017,8 @@ const rejectDocument = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { rejectionReason, reason, notes } = req.body || {};
-    const finalReason = rejectionReason || reason || notes || 'Rejected by Admin';
+    const resolvedReason = String(rejectionReason || reason || notes || '').trim();
+    const finalReason = resolvedReason || 'Rejected by Admin';
 
     if (mongoose.connection.readyState !== 1) {
       const localStore = require('../utils/localStore');
@@ -1029,7 +1030,7 @@ const rejectDocument = async (req, res, next) => {
       return errorResponse(res, 400, 'Invalid Document ID.');
     }
 
-    if (!rejectionReason || !rejectionReason.trim() || rejectionReason.trim().length < 3) {
+    if (!resolvedReason || resolvedReason.length < 3) {
       return errorResponse(res, 400, 'A valid rejection reason (minimum 3 characters) is required.');
     }
 
@@ -1071,7 +1072,7 @@ const rejectDocument = async (req, res, next) => {
 
     // Update document status
     document.status = 'rejected';
-    document.rejectionReason = rejectionReason.trim();
+    document.rejectionReason = resolvedReason;
     document.reviewedBy = req.user._id;
     document.reviewedAt = new Date();
     await document.save({ validateBeforeSave: false });
@@ -1082,7 +1083,7 @@ const rejectDocument = async (req, res, next) => {
       await Notification.create({
         recipientId: targetUserId,
         title: 'Document Requires Revision (Rejected)',
-        message: `Your document "${document.title}" was rejected by ${req.user.fullName}. Reason: ${rejectionReason.trim()}`,
+        message: `Your document "${document.title}" was rejected by ${req.user.fullName}. Reason: ${resolvedReason}`,
         type: 'document_rejected',
         relatedId: document._id,
         relatedType: 'document',
@@ -1099,7 +1100,7 @@ const rejectDocument = async (req, res, next) => {
       details: {
         title: document.title,
         version: document.versionCount,
-        rejectionReason: rejectionReason.trim(),
+        rejectionReason: resolvedReason,
       },
       ipAddress: getIpAddress(req),
       userAgent: req.headers['user-agent'],
