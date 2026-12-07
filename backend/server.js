@@ -65,6 +65,9 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
 if (process.env.VERCEL_URL) {
   allowedOrigins.push(`https://${process.env.VERCEL_URL}`);
 }
+if (process.env.VERCEL) {
+  allowedOrigins.push('https://dms-seven-green.vercel.app', 'https://dms-b7x3-sooty.vercel.app');
+}
 
 app.use(
   helmet({
@@ -93,7 +96,7 @@ app.use(
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error('Not allowed by CORS'));
+      return callback(null, false);
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
