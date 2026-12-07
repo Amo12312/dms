@@ -3,8 +3,8 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
 const multer = require('multer');
-const { v4: uuidv4 } = require('uuid');
 
 // On Vercel serverless, only os.tmpdir() (/tmp) is writable
 const uploadDir = process.env.VERCEL
@@ -27,7 +27,7 @@ const storage = multer.diskStorage({
       .basename(file.originalname, ext)
       .replace(/[^a-zA-Z0-9_-]/g, '_')
       .slice(0, 50);
-    const uniqueName = `${Date.now()}-${uuidv4().slice(0, 8)}-${sanitizedBase}${ext}`;
+    const uniqueName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${sanitizedBase}${ext}`;
     cb(null, uniqueName);
   },
 });
